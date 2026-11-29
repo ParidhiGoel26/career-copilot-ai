@@ -29,6 +29,7 @@
       <li>JD skills like Kafka, AWS become interview topics</li>
       <li>STAR behavioral + HR questions included</li>
       <li>Answers evaluated in the background as you go</li>
+      <li><strong>Voice answers</strong> — speak into the mic; text appears for you to edit</li>
       <li>Final report with scores, strong/weak areas & recommendations</li>
     </ul>
     <div class="data-status">
@@ -55,7 +56,14 @@
       <h2 id="questionText" class="question-text"></h2>
       <p class="question-topic" id="questionTopic"></p>
 
-      <textarea id="answerInput" class="tool-textarea" placeholder="Type your answer here... (Use STAR for behavioral questions)" rows="6"></textarea>
+      <textarea id="answerInput" class="tool-textarea" placeholder="Type your answer, or use the mic to speak... (Use STAR for behavioral questions)" rows="6"></textarea>
+
+      <div class="voice-row">
+        <button type="button" class="btn btn-secondary voice-btn" id="voiceBtn" onclick="toggleVoice()">
+          <span id="voiceBtnLabel">Speak answer</span>
+        </button>
+        <p class="voice-status" id="voiceStatus" aria-live="polite"></p>
+      </div>
 
       <div class="form-actions" style="border-top:none;">
         <button type="button" class="btn btn-primary" id="submitAnswerBtn" onclick="submitAnswer()">Submit Answer</button>
@@ -140,6 +148,29 @@
   .question-text { margin: 0 0 8px; font-size: 20px; color: #0f172a; line-height: 1.4; }
   .question-topic { margin: 0 0 20px; font-size: 13px; color: #94a3b8; }
 
+  .voice-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0 4px;
+  }
+  .voice-btn.listening {
+    background: #0f172a;
+    color: #fff;
+    border-color: #0f172a;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.25);
+  }
+  .voice-status {
+    margin: 0;
+    font-size: 13px;
+    color: #64748b;
+    flex: 1;
+    min-width: 180px;
+  }
+  .voice-status.error { color: #b91c1c; }
+  .voice-status.listening { color: #0369a1; font-weight: 600; }
+
   .score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .score-item { background: #f8fafc; border-radius: 10px; padding: 14px; text-align: center; border: 1px solid #e2e8f0; }
   .score-item .label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -178,18 +209,122 @@
     progress: 0,
     currentQuestion: null,
     pendingNext: null,
+    usedVoice: false,
+    typedAfterVoice: false,
   };
 
   const TYPE_LABELS = { resume: 'Resume-Based', jd: 'JD-Based', behavioral: 'Behavioral', hr: 'HR' };
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isListening = false;
+
+  function setVoiceStatus(text, kind) {
+    const el = document.getElementById('voiceStatus');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'voice-status' + (kind ? ' ' + kind : '');
+  }
+
+  function stopVoice() {
+    if (recognition && isListening) {
+      try { recognition.stop(); } catch (e) { /* ignore */ }
+    }
+    isListening = false;
+    const btn = document.getElementById('voiceBtn');
+    if (btn) {
+      btn.classList.remove('listening');
+      document.getElementById('voiceBtnLabel').textContent = 'Speak answer';
+    }
+  }
+
+  function initVoice() {
+    const btn = document.getElementById('voiceBtn');
+    if (!SpeechRecognition) {
+      if (btn) btn.disabled = true;
+      setVoiceStatus('Voice input needs Chrome/Edge (Web Speech API). You can still type.', 'error');
+      return;
+    }
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onstart = () => {
+      isListening = true;
+      btn.classList.add('listening');
+      document.getElementById('voiceBtnLabel').textContent = 'Stop listening';
+      setVoiceStatus('Listening… speak clearly. Click again to stop.', 'listening');
+    };
+
+    recognition.onerror = (event) => {
+      const msg = event.error === 'not-allowed'
+        ? 'Microphone blocked — allow mic access in the browser.'
+        : 'Voice error: ' + event.error;
+      setVoiceStatus(msg, 'error');
+      stopVoice();
+    };
+
+    recognition.onend = () => {
+      isListening = false;
+      btn.classList.remove('listening');
+      document.getElementById('voiceBtnLabel').textContent = 'Speak answer';
+      if (state.usedVoice) {
+        setVoiceStatus('Voice captured — edit the text if needed, then submit.', '');
+      }
+    };
+
+    recognition.onresult = (event) => {
+      let finalChunk = '';
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalChunk += transcript;
+        else interim += transcript;
+      }
+      const input = document.getElementById('answerInput');
+      if (finalChunk) {
+        state.usedVoice = true;
+        const base = input.value.trim();
+        input.value = (base ? base + ' ' : '') + finalChunk.trim();
+        setVoiceStatus('Transcribed — keep talking or stop and edit.', 'listening');
+      } else if (interim) {
+        setVoiceStatus('Hearing: ' + interim, 'listening');
+      }
+    };
+
+    document.getElementById('answerInput').addEventListener('input', () => {
+      if (state.usedVoice) state.typedAfterVoice = true;
+    });
+  }
+
+  function toggleVoice() {
+    if (!recognition) {
+      setVoiceStatus('Voice not supported in this browser. Please type your answer.', 'error');
+      return;
+    }
+    if (isListening) {
+      stopVoice();
+      return;
+    }
+    try {
+      recognition.start();
+    } catch (e) {
+      setVoiceStatus('Could not start microphone. Try again.', 'error');
+    }
+  }
 
   function showView(name) {
+    if (name !== 'interviewView') stopVoice();
     ['introView', 'interviewView', 'reportView'].forEach(id => {
       document.getElementById(id).style.display = id === name ? 'block' : 'none';
     });
   }
 
   function renderQuestion(q) {
+    stopVoice();
     state.currentQuestion = q;
+    state.usedVoice = false;
+    state.typedAfterVoice = false;
     document.getElementById('questionBadge').textContent = TYPE_LABELS[q.type] || q.type;
     document.getElementById('questionBadge').className = 'question-type-badge ' + q.type;
     document.getElementById('questionText').textContent = q.text;
@@ -197,6 +332,7 @@
     document.getElementById('answerInput').value = '';
     document.getElementById('submitPanel').style.display = 'none';
     document.getElementById('submitAnswerBtn').disabled = false;
+    setVoiceStatus(SpeechRecognition ? 'Optional: click Speak answer to dictate.' : '', '');
   }
 
   function updateProgress(current, total) {
@@ -218,16 +354,23 @@
     renderQuestion(data.question);
   }
 
+  function currentInputMethod() {
+    if (state.usedVoice && state.typedAfterVoice) return 'voice+typed';
+    if (state.usedVoice) return 'voice';
+    return 'typed';
+  }
+
   async function submitAnswer() {
+    stopVoice();
     const answer = document.getElementById('answerInput').value.trim();
-    if (!answer) { alert('Please type your answer.'); return; }
+    if (!answer) { alert('Please type or speak your answer.'); return; }
 
     document.getElementById('submitAnswerBtn').disabled = true;
 
     const res = await fetch('{{ url_for("interview_prep_answer") }}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ answer }),
+      body: JSON.stringify({ answer, input_method: currentInputMethod() }),
     });
     const data = await res.json();
     if (data.error) { alert(data.error); document.getElementById('submitAnswerBtn').disabled = false; return; }
@@ -251,6 +394,7 @@
   }
 
   function nextQuestion() {
+    stopVoice();
     if (state.pendingNext) {
       document.getElementById('submitPanel').style.display = 'none';
       renderQuestion(state.pendingNext);
@@ -271,6 +415,9 @@
       <div class="report-stat"><div class="num">${report.questions_answered}</div><div class="lbl">Questions Answered</div></div>
       <div class="report-stat"><div class="num">${report.average_overall}</div><div class="lbl">Average Score /10</div></div>
     `;
+    if (report.voice_answers) {
+      summaryHtml += `<div class="report-stat"><div class="num">${report.voice_answers}</div><div class="lbl">Voice Answers</div></div>`;
+    }
     if (report.dimension_scores) {
       for (const [key, val] of Object.entries(report.dimension_scores)) {
         summaryHtml += `<div class="report-stat"><div class="num">${val}</div><div class="lbl">${DIM_LABELS[key] || key}</div></div>`;
@@ -309,5 +456,6 @@
   }
 
   restoreInterviewSession();
+  initVoice();
 </script>
 {% endblock %}

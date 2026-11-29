@@ -119,6 +119,16 @@ def generate_interview_report(questions, answers_with_evals):
         vals = [item["evaluation"][key] for item in answers_with_evals if key in item["evaluation"]]
         dimension_scores[key] = round(sum(vals) / len(vals), 1) if vals else 0
 
+    voice_count = sum(
+        1
+        for item in answers_with_evals
+        if (item.get("input_method") or "").startswith("voice")
+    )
+    if voice_count:
+        recommendations.append(
+            f"You answered {voice_count} question(s) by voice — keep practicing spoken delivery under time pressure."
+        )
+
     return {
         "questions_answered": len(answers_with_evals),
         "average_overall": overall_avg,
@@ -127,4 +137,5 @@ def generate_interview_report(questions, answers_with_evals):
         "weak_areas": weak_areas[:6] or ["Continue practicing"],
         "recommendations": recommendations[:5],
         "by_type": {t: avg(s) for t, s in type_scores.items()},
+        "voice_answers": voice_count,
     }

@@ -873,6 +873,10 @@ def interview_prep_answer():
     if not answer:
         return jsonify({"error": "Please provide an answer."}), 400
 
+    input_method = (data.get("input_method") or "typed").strip().lower()
+    if input_method not in ("typed", "voice", "voice+typed"):
+        input_method = "typed"
+
     interview = _get_interview()
     if not interview or interview.get("report"):
         return jsonify({"error": "No active interview session."}), 400
@@ -898,6 +902,7 @@ def interview_prep_answer():
         "question": question,
         "answer": answer,
         "evaluation": evaluation,
+        "input_method": input_method,
     })
     interview["current_index"] = idx + 1
 

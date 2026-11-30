@@ -41,6 +41,11 @@
           Analysis
         </a>
 
+        <a href="{{ url_for('learning_roadmap') }}" class="nav-item {% if active_nav == 'learning_roadmap' %}active{% endif %}">
+          <span class="nav-icon">🗺️</span>
+          Learning Roadmap
+        </a>
+
         <a href="{{ url_for('interview_prep') }}" class="nav-item {% if active_nav == 'interview_prep' %}active{% endif %}">
           <span class="nav-icon">🎤</span>
           Interview Prep

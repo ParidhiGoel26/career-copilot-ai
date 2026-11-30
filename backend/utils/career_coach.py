@@ -1,4 +1,4 @@
-from utils.llm_config import get_model
+from utils.llm_config import chat_create_with_retry, get_model
 
 
 def _format_context(retrieved):
@@ -39,7 +39,8 @@ User question: {message}
 Respond in a helpful, conversational tone. Use bullet points when listing projects or skills.
 Keep response under 250 words unless a detailed comparison is needed."""
 
-    response = client.chat.completions.create(
+    response = chat_create_with_retry(
+        client,
         model=get_model(),
         messages=[{"role": "user", "content": prompt}],
     )

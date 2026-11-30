@@ -22,7 +22,7 @@ def run_career_coach(payload: dict) -> dict:
     store_id = payload["store_id"]
     session_data = payload.get("session_data") or {}
     user_id = payload.get("user_id")
-    demo_mode = payload.get("demo_mode", True)
+    demo_mode = payload.get("demo_mode", False)
     chat_history = payload.get("chat_history") or []
 
     # Rebuild KB from serializable session snapshot (+ blob store_id when present)
@@ -71,7 +71,7 @@ def run_cover_letter(payload: dict) -> dict:
     resume_text = payload["resume_text"]
     jd_text = payload["jd_text"]
     tone = payload.get("tone", "professional")
-    demo_mode = payload.get("demo_mode", True)
+    demo_mode = payload.get("demo_mode", False)
     upload_folder = payload["upload_folder"]
     store_id = payload["store_id"]
 
@@ -101,7 +101,7 @@ def run_email(payload: dict) -> dict:
     resume_text = payload["resume_text"]
     jd_text = payload["jd_text"]
     email_type = payload.get("email_type", "job_application")
-    demo_mode = payload.get("demo_mode", True)
+    demo_mode = payload.get("demo_mode", False)
     upload_folder = payload["upload_folder"]
     store_id = payload["store_id"]
 

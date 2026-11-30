@@ -1,0 +1,460 @@
+{% extends "base.html" %}
+
+{% block title %}Learning Roadmap — Career AI{% endblock %}
+
+{% block content %}
+<div class="tool-page">
+  <div class="tool-header">
+    <div class="badge">🗺️ Study plan</div>
+    <h1>Learning Roadmap</h1>
+    <p>Turn your job description into a realistic plan — tick tasks as you finish them each day.</p>
+  </div>
+
+  {% if not has_data %}
+  <div class="alert alert-warning">
+    <strong>Resume + JD required.</strong> Complete
+    <a href="{{ url_for('index') }}">Resume Optimizer</a> first (then optionally run
+    <a href="{{ url_for('analysis') }}">Analysis</a> to see skill gaps).
+  </div>
+  {% else %}
+  <div class="data-status" style="margin-bottom:20px;">
+    {% if has_resume %}<span class="status-ok">✓ Resume loaded</span>{% endif %}
+    {% if has_jd %}<span class="status-ok">✓ Job description loaded</span>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="tool-card">
+    <div class="tool-card-title">Your preferences</div>
+    <p style="font-size:14px;color:#64748b;margin:0 0 18px;">
+      We’ll prioritize skills from the JD that are weak or missing on your resume.
+    </p>
+
+    <form id="roadmapForm" class="roadmap-form" onsubmit="return false;">
+      <div class="form-grid">
+        <div class="field">
+          <label for="timePeriod">Time period</label>
+          <select id="timePeriod" name="time_period">
+            <option value="2_weeks">2 weeks (sprint)</option>
+            <option value="4_weeks" selected>4 weeks (1 month)</option>
+            <option value="6_weeks">6 weeks</option>
+            <option value="8_weeks">8 weeks (2 months)</option>
+            <option value="12_weeks">12 weeks (3 months)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="hoursPerWeek">Hours per week</label>
+          <input type="number" id="hoursPerWeek" name="hours_per_week" min="3" max="40" value="10">
+        </div>
+
+        <div class="field">
+          <label for="experienceLevel">Level for this role</label>
+          <select id="experienceLevel" name="experience_level">
+            <option value="beginner">Beginner</option>
+            <option value="intermediate" selected>Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="goal">Primary goal</label>
+          <select id="goal" name="goal">
+            <option value="interview_ready" selected>Get interview-ready</option>
+            <option value="offer_ready">Maximize offer odds</option>
+            <option value="upskill">Close skill gaps</option>
+            <option value="career_switch">Career switch into this role</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:14px;">
+        <label for="focusAreas">Focus areas <span class="optional">(optional)</span></label>
+        <input type="text" id="focusAreas" name="focus_areas" placeholder="e.g. system design, Kafka, DSA, behavioral stories">
+      </div>
+
+      <div class="form-actions" style="border-top:none;padding-top:18px;">
+        <button type="button" class="btn btn-primary" id="genBtn" {% if not has_data %}disabled{% endif %} onclick="generateRoadmap()">
+          Generate roadmap
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div id="roadmapError" class="alert alert-warning" style="display:none;margin-top:16px;"></div>
+
+  <div id="roadmapOutput" class="roadmap-output" style="{% if roadmap %}display:block{% else %}display:none{% endif %}">
+    {% if roadmap %}
+    <script id="roadmapBootstrap" type="application/json">{{ roadmap | tojson }}</script>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .data-status { display: flex; gap: 16px; font-size: 13px; }
+  .status-ok { color: #16a34a; font-weight: 600; }
+  .roadmap-form .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+  }
+  .roadmap-form .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 6px;
+  }
+  .roadmap-form .optional { font-weight: 500; color: #94a3b8; }
+  .roadmap-form select,
+  .roadmap-form input[type="number"],
+  .roadmap-form input[type="text"] {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 14px;
+    background: #f8fafc;
+  }
+  .roadmap-form select:focus,
+  .roadmap-form input:focus {
+    outline: none;
+    border-color: #0ea5e9;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+  }
+
+  .roadmap-output { margin-top: 20px; }
+  .roadmap-hero {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 22px;
+    margin-bottom: 16px;
+  }
+  .roadmap-hero h2 { margin: 0 0 8px; font-size: 22px; color: #0f172a; }
+  .roadmap-hero p { margin: 0; color: #475569; line-height: 1.55; font-size: 14px; }
+  .pref-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pref-chip {
+    font-size: 12px; font-weight: 600; color: #0f766e;
+    background: #f0fdfa; border: 1px solid #99f6e4;
+    border-radius: 999px; padding: 5px 10px;
+  }
+  .skill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .skill-pill {
+    font-size: 12px; font-weight: 600; color: #1e3a8a;
+    background: #eff6ff; border: 1px solid #bfdbfe;
+    border-radius: 8px; padding: 6px 10px;
+  }
+
+  .progress-panel {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #475569;
+  }
+  .progress-meta strong { color: #0f172a; font-size: 15px; }
+  .progress-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0ea5e9, #14b8a6);
+    transition: width 0.25s ease;
+  }
+
+  .phase-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+  }
+  .phase-card h3 { margin: 0 0 4px; font-size: 17px; color: #0f172a; }
+  .phase-weeks { font-size: 12px; font-weight: 700; color: #0284c7; margin-bottom: 8px; }
+  .phase-focus { margin: 0 0 12px; color: #64748b; font-size: 14px; }
+
+  .check-list { list-style: none; margin: 0; padding: 0; }
+  .check-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 10px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .check-item + .check-item { margin-top: 4px; }
+  .check-item:hover { background: #f8fafc; border-color: #e2e8f0; }
+  .check-item.done { background: #f0fdf4; border-color: #bbf7d0; }
+  .check-item.done .check-text { color: #64748b; text-decoration: line-through; }
+  .check-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: #0d9488;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .check-text {
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.55;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check-item.saving { opacity: 0.65; }
+
+  .milestone-check {
+    margin-top: 12px;
+    padding: 8px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+  }
+  .milestone-check .check-text strong { color: #0f172a; text-decoration: none; }
+
+  .section-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 18px 20px; margin-bottom: 14px;
+  }
+  .section-card h3 { margin: 0 0 10px; font-size: 15px; color: #0f172a; }
+  .section-card .plain-list {
+    margin: 0; padding-left: 18px; font-size: 14px; color: #334155; line-height: 1.65;
+  }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  let currentRoadmap = null;
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function isDone(progress, id) {
+    return !!(progress && progress[id]);
+  }
+
+  function checkItem(id, labelHtml, done) {
+    return `
+      <li class="check-item ${done ? 'done' : ''}" data-task-id="${esc(id)}">
+        <input type="checkbox" id="${esc(id)}" ${done ? 'checked' : ''}
+          onchange="toggleTask('${esc(id)}', this.checked)">
+        <label class="check-text" for="${esc(id)}">${labelHtml}</label>
+      </li>
+    `;
+  }
+
+  function updateProgressUI(stats) {
+    const s = stats || { total: 0, done: 0, remaining: 0, percent: 0 };
+    const label = document.getElementById('progressLabel');
+    const rem = document.getElementById('progressRemaining');
+    const fill = document.getElementById('progressFill');
+    if (label) label.textContent = `${s.done} / ${s.total} done (${s.percent}%)`;
+    if (rem) rem.textContent = s.remaining ? `${s.remaining} left` : 'All caught up';
+    if (fill) fill.style.width = `${s.percent || 0}%`;
+  }
+
+  function renderRoadmap(roadmap) {
+    currentRoadmap = roadmap;
+    const out = document.getElementById('roadmapOutput');
+    const prefs = roadmap.preferences || {};
+    const progress = roadmap.progress || {};
+    const stats = roadmap.progress_stats || { total: 0, done: 0, remaining: 0, percent: 0 };
+    const goalLabels = {
+      interview_ready: 'Interview-ready',
+      offer_ready: 'Offer-focused',
+      upskill: 'Close skill gaps',
+      career_switch: 'Career switch',
+    };
+
+    let html = `
+      <div class="roadmap-hero">
+        <h2>${esc(roadmap.title)}</h2>
+        <p>${esc(roadmap.summary)}</p>
+        <div class="pref-chips">
+          <span class="pref-chip">${esc(prefs.weeks || '?')} weeks</span>
+          <span class="pref-chip">${esc(prefs.hours_per_week || '?')} h/week</span>
+          <span class="pref-chip">${esc(prefs.experience_level || '')}</span>
+          <span class="pref-chip">${esc(goalLabels[prefs.goal] || prefs.goal || '')}</span>
+        </div>
+        <div class="skill-row">
+          ${(roadmap.priority_skills || []).map(s => `<span class="skill-pill">${esc(s)}</span>`).join('')}
+        </div>
+        <div class="progress-panel">
+          <div class="progress-meta">
+            <strong id="progressLabel">${stats.done} / ${stats.total} done (${stats.percent}%)</strong>
+            <span id="progressRemaining">${stats.remaining ? stats.remaining + ' left' : 'All caught up'}</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:${stats.percent || 0}%"></div></div>
+          <p style="margin:10px 0 0;font-size:12px;color:#94a3b8;">Tick items as you finish — progress saves to your account.</p>
+        </div>
+      </div>
+    `;
+
+    (roadmap.phases || []).forEach((phase, pi) => {
+      const tasks = (phase.weekly_plan || []).map((item, ti) => {
+        const id = `phase-${pi}-task-${ti}`;
+        return checkItem(id, esc(item), isDone(progress, id));
+      }).join('');
+
+      let milestone = '';
+      if (phase.milestone) {
+        const mid = `phase-${pi}-milestone`;
+        milestone = `
+          <div class="milestone-check">
+            <ul class="check-list">
+              ${checkItem(mid, `<strong>Milestone:</strong> ${esc(phase.milestone)}`, isDone(progress, mid))}
+            </ul>
+          </div>
+        `;
+      }
+
+      html += `
+        <div class="phase-card">
+          <div class="phase-weeks">${esc(phase.weeks)}</div>
+          <h3>${esc(phase.name)}</h3>
+          <p class="phase-focus">${esc(phase.focus)}</p>
+          <ul class="check-list">${tasks}</ul>
+          ${milestone}
+        </div>
+      `;
+    });
+
+    if ((roadmap.weekly_habits || []).length) {
+      html += `<div class="section-card"><h3>Weekly habits</h3><ul class="check-list">
+        ${roadmap.weekly_habits.map((h, hi) => {
+          const id = `habit-${hi}`;
+          return checkItem(id, esc(h), isDone(progress, id));
+        }).join('')}
+      </ul></div>`;
+    }
+
+    if ((roadmap.resources || []).length) {
+      html += `<div class="section-card"><h3>Suggested resources</h3><ul class="plain-list">
+        ${roadmap.resources.map(r => `<li><strong>${esc(r.skill)}:</strong> ${esc(r.suggestion)}</li>`).join('')}
+      </ul></div>`;
+    }
+
+    if ((roadmap.checkpoints || []).length) {
+      html += `<div class="section-card"><h3>Checkpoints</h3><ul class="check-list">
+        ${roadmap.checkpoints.map((c, ci) => {
+          const id = `checkpoint-${ci}`;
+          return checkItem(id, `<strong>${esc(c.when)}:</strong> ${esc(c.check)}`, isDone(progress, id));
+        }).join('')}
+      </ul></div>`;
+    }
+
+    out.innerHTML = html;
+    out.style.display = 'block';
+  }
+
+  async function toggleTask(taskId, done) {
+    const err = document.getElementById('roadmapError');
+    err.style.display = 'none';
+    const row = document.querySelector(`[data-task-id="${CSS.escape(taskId)}"]`);
+    if (row) {
+      row.classList.add('saving');
+      row.classList.toggle('done', done);
+    }
+
+    try {
+      const res = await fetch('{{ url_for("learning_roadmap_progress") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task_id: taskId, done: !!done }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        if (row) {
+          const box = row.querySelector('input[type="checkbox"]');
+          if (box) box.checked = !done;
+          row.classList.toggle('done', !done);
+        }
+        err.textContent = data.error || 'Could not save progress.';
+        err.style.display = 'block';
+        return;
+      }
+      if (currentRoadmap) {
+        currentRoadmap.progress = data.progress || currentRoadmap.progress;
+        currentRoadmap.progress_stats = data.progress_stats || currentRoadmap.progress_stats;
+      }
+      updateProgressUI(data.progress_stats);
+    } catch (e) {
+      if (row) {
+        const box = row.querySelector('input[type="checkbox"]');
+        if (box) box.checked = !done;
+        row.classList.toggle('done', !done);
+      }
+      err.textContent = 'Network error saving progress.';
+      err.style.display = 'block';
+    } finally {
+      if (row) row.classList.remove('saving');
+    }
+  }
+
+  async function generateRoadmap() {
+    const err = document.getElementById('roadmapError');
+    err.style.display = 'none';
+    const btn = document.getElementById('genBtn');
+    btn.disabled = true;
+    btn.textContent = 'Generating…';
+
+    try {
+      const res = await fetch('{{ url_for("learning_roadmap_generate") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          time_period: document.getElementById('timePeriod').value,
+          hours_per_week: Number(document.getElementById('hoursPerWeek').value || 10),
+          experience_level: document.getElementById('experienceLevel').value,
+          goal: document.getElementById('goal').value,
+          focus_areas: document.getElementById('focusAreas').value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        err.textContent = data.error || 'Could not generate roadmap.';
+        err.style.display = 'block';
+        return;
+      }
+      renderRoadmap(data.roadmap);
+      document.getElementById('roadmapOutput').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      err.textContent = 'Network error. Please try again.';
+      err.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Generate roadmap';
+    }
+  }
+
+  (function restore() {
+    const el = document.getElementById('roadmapBootstrap');
+    if (!el) return;
+    try {
+      renderRoadmap(JSON.parse(el.textContent));
+    } catch (e) { /* ignore */ }
+  })();
+</script>
+{% endblock %}

@@ -37,7 +37,7 @@ services:
       USE_DATABASE: "true"
       USE_ASYNC_JOBS: "true"
       JOB_BACKEND: redis
-      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_MODE: ${DEMO_MODE:-false}
     volumes:
       - uploads:/app/backend/uploads
     depends_on:
@@ -57,7 +57,7 @@ services:
       USE_DATABASE: "true"
       USE_ASYNC_JOBS: "true"
       JOB_BACKEND: redis
-      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_MODE: ${DEMO_MODE:-false}
     volumes:
       - uploads:/app/backend/uploads
     depends_on:

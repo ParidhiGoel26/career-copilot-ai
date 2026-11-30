@@ -24,4 +24,4 @@ services:
       - key: DEFAULT_USER_EMAIL
         value: admin@careerai.local
       - key: DEFAULT_USER_PASSWORD
-        generateValue: true
+        value: admin123

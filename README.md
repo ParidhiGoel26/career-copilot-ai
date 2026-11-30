@@ -1,214 +1,199 @@
-# Career AI — Resume Optimizer
+# Career AI
 
-An AI-powered career toolkit built with Flask. Upload a resume and job description once, then use multiple tools — resume tailoring, ATS analysis, career coaching, interview prep, and document generation — all from a single session.
+Full-stack career toolkit: upload a resume + job description once, then optimize, analyze, coach, interview, and generate documents from the same session.
+
+**Live demo:** [https://career-copilot-ai-elir.onrender.com](https://career-copilot-ai-elir.onrender.com)
+
+| | |
+|---|---|
+| Login | `admin@careerai.local` / `admin123` |
+| Repo | [ParidhiGoel26/career-copilot-ai](https://github.com/ParidhiGoel26/career-copilot-ai) |
+
+> Free Render instances sleep when idle — the first request after a while can take ~30–50 seconds.
+
+---
 
 ## Features
 
-| Tool | Route | Description |
-|------|-------|-------------|
-| **Dashboard** | `/dashboard` | Overview and quick links to all tools |
-| **Resume Optimizer** | `/` | Upload a PDF resume, paste a JD, get an AI-tailored version with diff view and PDF download |
-| **Analysis** | `/analysis` | ATS score, skill gap analysis, and simulated recruiter review |
-| **AI Career Coach** | `/career-coach` | RAG-powered chat grounded in your resume, JD, and career knowledge base |
-| **Interview Prep** | `/interview-prep` | 10–15 mixed questions (resume, JD, behavioral, HR) with a final evaluation report |
-| **Documents** | `/documents` | ATS-friendly cover letters and professional emails (TXT/PDF export) |
+| Tool | What it does |
+|------|----------------|
+| **Resume Optimizer** | PDF upload → JD-tailored resume, side-by-side diff, ATS score, PDF download |
+| **Analysis** | ATS keywords, skill gaps, AI recruiter review |
+| **Learning Roadmap** | JD-based study plan (timeline, hours/week, goals) with persistent checklists |
+| **AI Career Coach** | RAG chat grounded in your resume, JD, and optional profiles |
+| **Interview Prep** | Mixed question set + voice answers (Web Speech API) + final scored report |
+| **Documents** | Cover letters & outreach emails (TXT/PDF) |
+| **History** | Saved resumes and past JD searches per account |
 
-Most tools share resume and JD data from the Resume Optimizer flow. Complete that first for the best experience.
+Complete **Resume Optimizer** first so other tools can reuse your resume and JD.
 
-### Resume Optimizer
-- PDF resume upload and text extraction
-- AI content optimization (Groq LLMs)
-- Side-by-side diff of original vs optimized resume
-- ATS keyword scoring
-- Download optimized resume as PDF
+---
 
-### Analysis
-- ATS compatibility score with matched/missing keywords
-- Skill gap breakdown vs the job description
-- AI recruiter review with strengths and improvement areas
+## Tech stack
 
-### AI Career Coach
-- Chat interface with context from your resume and JD
-- RAG retrieval over a built-in career knowledge base
-- Optional GitHub / LeetCode profile connect (mock data in demo mode)
+- **App:** Python 3 · Flask · Jinja2 · JWT cookie auth
+- **AI:** Groq (OpenAI-compatible client), rate-limit retries
+- **Storage:** JSON files by default; SQLAlchemy (SQLite/Postgres) via `USE_DATABASE`
+- **RAG:** TF-IDF by default; embeddings via `USE_EMBEDDINGS`
+- **Jobs:** In-process thread pool or Redis + RQ via `USE_ASYNC_JOBS`
+- **Ops:** Docker · docker-compose · `/health` `/ready` `/metrics` · pytest
+- **PDF:** pdfplumber (parse) · ReportLab (export)
 
-### Interview Prep
-- Randomized question sets from resume, JD, behavioral (STAR), and HR categories
-- Answer one question at a time; evaluation runs in the background
-- Scores and feedback appear in the **final report only** (not per question)
+See [ARCHITECTURE.md](ARCHITECTURE.md) for request flow, data model, and interview talking points.
 
-### Documents
-- **Cover letter** — Professional, Friendly, or Startup tone; ATS keyword alignment
-- **Professional emails** — Job application, internship, recruiter follow-up, referral request
-- Export as TXT or PDF
+---
 
-## Tech Stack
+## Project structure
 
-- **Backend:** Python 3, Flask, Groq API (OpenAI-compatible client)
-- **Storage:** JSON files by default; SQLAlchemy (SQLite / Postgres) behind `USE_DATABASE`
-- **RAG:** TF-IDF by default; embedding retrieval (cached in DB) behind `USE_EMBEDDINGS`
-- **Async jobs:** thread pool or Redis + RQ behind `USE_ASYNC_JOBS`
-- **Ops:** `/health`, `/ready`, `/metrics`, request-id logging, Dockerfile / docker-compose, pytest suite
-- **Frontend:** Jinja2 templates, HTML/CSS
-- **PDF:** pdfplumber (parsing), ReportLab (export)
-
-## Project Structure
-
-```
-resume_optimizer/
+```text
+career-copilot-ai/
 ├── backend/
-│   ├── app.py                 # Flask routes and session logic
+│   ├── app.py                 # Routes, auth hooks, session/blob wiring
 │   ├── requirements.txt
-│   ├── uploads/               # Uploaded resumes and generated PDFs
-│   └── utils/
-│       ├── resume_optimizer.py
-│       ├── ats_score.py
-│       ├── skill_gap.py
-│       ├── recruiter_simulator.py
-│       ├── career_coach.py / rag.py / knowledge_base.py
-│       ├── interview_questions.py / interview_evaluator.py / interview_report.py
-│       ├── cover_letter.py / email_generator.py
-│       ├── mock_data.py       # Demo mode responses
-│       └── pdf_utils.py / pdf_exporter.py / diff_utils.py
+│   ├── tests/                 # pytest suite
+│   ├── uploads/               # PDFs + session blobs (gitignored content)
+│   └── utils/                 # Optimizer, RAG, jobs, DB, auth, roadmap, …
 ├── frontend/
-│   ├── templates/             # HTML pages (base layout + tool pages)
-│   └── static/css/            # Shared styles (layout.css, tools.css)
-├── .env                       # API keys and config (create from .env.example)
+│   ├── templates/             # Jinja pages
+│   └── static/                # CSS + jobs.js
+├── Dockerfile
+├── docker-compose.yml
+├── render.yaml                # Render blueprint
 ├── .env.example
 └── README.md
 ```
 
-## Prerequisites
+---
 
-- Python 3.10+
-- A [Groq API key](https://console.groq.com/keys) (or use demo mode)
+## Quick start (local)
 
-## Setup
+**Prerequisites:** Python 3.10+, [Groq API key](https://console.groq.com/keys)
 
-1. **Clone the repository**
+```bash
+git clone https://github.com/ParidhiGoel26/career-copilot-ai.git
+cd career-copilot-ai
 
-   ```bash
-   git clone <repo-url>
-   cd resume_optimizer
-   ```
+cp .env.example .env
+# Edit .env — set GROQ_API_KEY and GROQ_MODEL (must be a model your Groq account can use)
 
-2. **Create environment file**
+python -m venv venv
+# Windows
+venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
 
-   Copy `.env.example` to `.env` in the project root:
+pip install -r backend/requirements.txt
 
-   ```bash
-   cp .env.example .env
-   ```
+# Windows (recommended)
+.\venv\Scripts\python.exe backend\app.py
+# macOS / Linux
+python backend/app.py
+```
 
-   ```env
-   GROQ_API_KEY=your_groq_api_key_here
-   FLASK_SECRET_KEY=your_random_secret_key_here
+Open **http://127.0.0.1:5000** and sign in with `admin@careerai.local` / `admin123` (created on first run).
 
-   # Optional model override (default: llama-3.3-70b-versatile)
-   # GROQ_MODEL=llama-3.1-8b-instant
+### Minimal `.env`
 
-   # Set to true to run the full UI without Groq API credits
-   DEMO_MODE=true
-   ```
+```env
+GROQ_API_KEY=gsk_...
+GROQ_MODEL=qwen/qwen3.8-27b
+FLASK_SECRET_KEY=change-me
+JWT_SECRET_KEY=change-me-too
+DEMO_MODE=false
+```
 
-   With `DEMO_MODE=true`, AI features return realistic mock responses so you can test every page without spending API credits.
+Demo mode is **permanently disabled** in the app — a Groq key is required.
 
-3. **Create a virtual environment and install dependencies**
+---
 
-   ```bash
-   python -m venv venv
+## Typical workflow
 
-   # Windows
-   venv\Scripts\activate
+1. **Resume Optimizer** — upload PDF + paste JD → review optimized resume  
+2. **Analysis** / **Learning Roadmap** — gaps + a checklist study plan  
+3. **Career Coach** / **Interview Prep** — practice with session context  
+4. **Documents** — cover letter / email export  
 
-   # macOS / Linux
-   source venv/bin/activate
-
-   pip install -r backend/requirements.txt
-   ```
-
-4. **Run the app** (from the project root)
-
-   ```bash
-   # Windows (recommended — uses project venv)
-   .\venv\Scripts\python.exe backend\app.py
-
-   # macOS / Linux
-   python backend/app.py
-   ```
-
-5. Open **http://127.0.0.1:5000** in your browser.
-
-## Typical Workflow
-
-1. Go to **Resume Optimizer** — upload your PDF resume and paste the job description.
-2. Review the optimized resume, diff, and ATS score.
-3. Use other tools (Analysis, Career Coach, Interview Prep, Documents) — they reuse the same session data.
-4. Download tailored outputs (resume PDF, cover letter, emails) as needed.
+---
 
 ## Configuration
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GROQ_API_KEY` | Yes* | Groq API key for live AI features (`GROQ_KEY` also accepted) |
-| `GROQ_MODEL` | No | Model id (default: `llama-3.3-70b-versatile`) |
-| `FLASK_SECRET_KEY` | No | Flask session secret (defaults to a dev value) |
-| `DEMO_MODE` | No | `true` to enable mock AI responses |
-| `USE_DATABASE` | No | `true` to store users/history in SQL (`DATABASE_URL`, default SQLite `backend/data/career_ai.db`) |
-| `USE_EMBEDDINGS` | No | `true` to use embedding similarity for RAG (`EMBEDDING_PROVIDER=hashing\|api`) |
-| `USE_ASYNC_JOBS` | No | `true` to return `202 + job_id` for coach / cover letter / email; poll `GET /jobs/<id>` |
+| `GROQ_API_KEY` | Yes | Groq API key (`GROQ_KEY` also accepted) |
+| `GROQ_MODEL` | Yes* | Model your account can access (e.g. `qwen/qwen3.8-27b`) |
+| `FLASK_SECRET_KEY` | Recommended | Session secret |
+| `JWT_SECRET_KEY` | Recommended | Auth token secret |
+| `DEFAULT_USER_EMAIL` | No | First-run admin email (default `admin@careerai.local`) |
+| `DEFAULT_USER_PASSWORD` | No | First-run admin password (default `admin123`) |
+| `USE_DATABASE` | No | `true` → SQLAlchemy (`DATABASE_URL`, else SQLite) |
+| `USE_EMBEDDINGS` | No | `true` → embedding RAG |
+| `USE_ASYNC_JOBS` | No | `true` → `202` + poll `GET /jobs/<id>` |
 | `JOB_BACKEND` | No | `memory` (default) or `redis` |
-| `REDIS_URL` | No | Redis URL for the `redis` job backend |
+| `REDIS_URL` | No | Required when `JOB_BACKEND=redis` |
 
-\*Not required when `DEMO_MODE=true`.
+\*Defaults in code may not match every Groq account — set `GROQ_MODEL` explicitly.
 
-## Testing
+---
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Web app on port **5000**, with optional Postgres + Redis services in `docker-compose.yml`.
+
+---
+
+## Deploy (Render)
+
+This repo includes `render.yaml`. The live service auto-deploys from `main`.
+
+1. Connect the GitHub repo in [Render](https://dashboard.render.com)  
+2. Set `GROQ_API_KEY` (and confirm `GROQ_MODEL`)  
+3. Deploy — health check: `/health`  
+
+---
+
+## Tests
 
 ```bash
 cd backend
+# Windows
 ..\venv\Scripts\python.exe -m pytest tests -q
+# macOS / Linux
+pytest tests -q
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the request flow, data model and deployment notes.
+---
 
 ## Troubleshooting
 
-**`ModuleNotFoundError` (e.g. pdfplumber)**  
-Run the app with the virtual environment Python, not the system Python:
+**`ModuleNotFoundError`** — use the venv Python:
 
 ```bash
 .\venv\Scripts\python.exe backend\app.py
 ```
 
-**`BuildError: Could not build url for endpoint 'documents'`**  
-Usually caused by an old Flask process still running with outdated code. Stop all servers (`Ctrl+C`), then kill stray processes if needed:
+**Stale Flask / wrong routes** — stop old processes, then start one instance:
 
 ```powershell
-# Windows PowerShell
 Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
   Where-Object { $_.CommandLine -like '*backend*app.py*' } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-```
-
-Restart with a single instance:
-
-```bash
 .\venv\Scripts\python.exe backend\app.py
 ```
 
-**Groq rate limit errors**  
-Wait a moment and retry, or set `DEMO_MODE=true` in `.env` and restart the server.
+**Groq rate limit / empty optimize** — wait a minute and retry; the app retries with backoff. Check model access and [Groq limits](https://console.groq.com/settings/limits).
 
-## Roadmap
+**Invalid login on a fresh deploy** — use `DEFAULT_USER_EMAIL` / `DEFAULT_USER_PASSWORD` from the host env (Render), or register a new account.
 
-- Integrations (LinkedIn, Indeed, etc.)
-- Live GitHub / LeetCode API integration
-- Voice recording for interview answers
-
-## Contributors
-
-- **Paridhi Goel**
+---
 
 ## License
 
-Private / educational use — add a license file if you plan to open-source this project.
+Private / educational use. Add a license file if you open-source the project.
+
+## Author
+
+**Paridhi Goel**

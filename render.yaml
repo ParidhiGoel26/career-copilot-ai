@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: career-copilot-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: DEMO_MODE
+        value: "false"
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: USE_DATABASE
+        value: "false"
+      - key: USE_EMBEDDINGS
+        value: "false"
+      - key: USE_ASYNC_JOBS
+        value: "false"
+      - key: DEFAULT_USER_EMAIL
+        value: admin@careerai.local
+      - key: DEFAULT_USER_PASSWORD
+        generateValue: true

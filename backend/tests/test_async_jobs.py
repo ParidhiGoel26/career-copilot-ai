@@ -74,7 +74,6 @@ def test_job_manager_captures_failure():
 def sync_client(tmp_path, monkeypatch):
     monkeypatch.setenv("USE_ASYNC_JOBS", "false")
     monkeypatch.setenv("JOB_BACKEND", "memory")
-    monkeypatch.setenv("DEMO_MODE", "true")
     monkeypatch.setenv("USE_DATABASE", "false")
     users_file = tmp_path / "users.json"
     monkeypatch.setattr(auth, "USERS_FILE", users_file)
@@ -82,7 +81,9 @@ def sync_client(tmp_path, monkeypatch):
     reset_job_manager_for_tests()
     metrics.reset_for_tests()
 
-    from app import app
+    import app as app_module
+    monkeypatch.setattr(app_module, "DEMO_MODE", True)
+    app = app_module.app
 
     client = app.test_client()
     client.post(
@@ -97,7 +98,6 @@ def sync_client(tmp_path, monkeypatch):
 def async_client(tmp_path, monkeypatch):
     monkeypatch.setenv("USE_ASYNC_JOBS", "true")
     monkeypatch.setenv("JOB_BACKEND", "memory")
-    monkeypatch.setenv("DEMO_MODE", "true")
     monkeypatch.setenv("USE_DATABASE", "false")
     users_file = tmp_path / "users.json"
     monkeypatch.setattr(auth, "USERS_FILE", users_file)
@@ -105,7 +105,9 @@ def async_client(tmp_path, monkeypatch):
     reset_job_manager_for_tests()
     metrics.reset_for_tests()
 
-    from app import app
+    import app as app_module
+    monkeypatch.setattr(app_module, "DEMO_MODE", True)
+    app = app_module.app
 
     client = app.test_client()
     client.post(
@@ -161,7 +163,6 @@ def test_coach_async_returns_job_and_polls(async_client):
 
 def test_health_and_ready_public(monkeypatch):
     monkeypatch.setenv("USE_DATABASE", "false")
-    monkeypatch.setenv("DEMO_MODE", "true")
     from app import app
 
     client = app.test_client()

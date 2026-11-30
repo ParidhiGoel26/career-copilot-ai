@@ -27,6 +27,13 @@ from utils.interview_evaluator import evaluate_answer
 from utils.interview_report import mock_evaluate_answer, generate_interview_report
 from utils.cover_letter import generate_cover_letter, mock_cover_letter
 from utils.email_generator import generate_email, mock_email
+from utils.learning_roadmap import (
+    apply_progress_update,
+    ensure_checklist,
+    generate_learning_roadmap,
+    mock_learning_roadmap,
+    _normalize_prefs,
+)
 from utils.llm_config import GROQ_BASE_URL
 from utils.session_store import (
     save_json,
@@ -67,14 +74,14 @@ PROJECT_ROOT = BACKEND_DIR.parent
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 load_dotenv(PROJECT_ROOT / ".env")
-DEMO_MODE = os.getenv("DEMO_MODE", "").lower() in ("1", "true", "yes")
+# Permanently disabled — always use the real Groq API (ignore DEMO_MODE env).
+DEMO_MODE = False
 api_key = os.getenv("GROQ_API_KEY") or os.getenv("GROQ_KEY")
 
-if not DEMO_MODE and not api_key:
+if not api_key:
     raise RuntimeError(
         "GROQ_API_KEY (or GROQ_KEY) is not set. Create a .env file in the project root "
-        f"({PROJECT_ROOT / '.env'}) with your Groq API key, "
-        "or set DEMO_MODE=true to test without API credits. "
+        f"({PROJECT_ROOT / '.env'}) with your Groq API key. "
         "See .env.example for the format."
     )
 
@@ -150,6 +157,12 @@ def _save_user_resume(file_storage):
     record = save_resume_record(_user_id(), stored, original)
     session["resume_filename"] = stored
     session["resume_id"] = record["id"]
+    # Drop stale artifacts so the new resume is what tools search/optimize against.
+    _set_optimized_resume("")
+    _set_coach_chat([])
+    delete_blob(_uploads(), "learning_roadmap")
+    session.pop("search_id", None)
+    session.modified = True
     session.modified = True
     return stored, record
 
@@ -263,6 +276,9 @@ NAV_MAP = {
     "result": "resume_optimizer",
     "download_pdf": "resume_optimizer",
     "analysis": "analysis",
+    "learning_roadmap": "learning_roadmap",
+    "learning_roadmap_generate": "learning_roadmap",
+    "learning_roadmap_progress": "learning_roadmap",
     "career_coach": "career_coach",
     "career_coach_chat": "career_coach",
     "career_coach_connect": "career_coach",
@@ -483,15 +499,17 @@ def result():
     _set_optimized_resume(optimized_resume)
 
     recruiter_review = None
-    try:
-        if DEMO_MODE:
-            recruiter_review = mock_recruiter_review()
-        else:
-            recruiter_review = simulate_recruiter_review(client, optimized_resume, job_description)
-    except Exception as exc:
-        message = format_openai_error(exc)
-        if message not in api_errors:
-            api_errors.append(message)
+    # Don't burn more Groq quota if optimization already hit rate limits/errors.
+    if not optimization_failed:
+        try:
+            if DEMO_MODE:
+                recruiter_review = mock_recruiter_review()
+            else:
+                recruiter_review = simulate_recruiter_review(client, optimized_resume, job_description)
+        except Exception as exc:
+            message = format_openai_error(exc)
+            if message not in api_errors:
+                api_errors.append(message)
 
     ats_score, matched_keywords = calculate_ats_score(optimized_resume, job_description)
     added_keywords = find_added_keywords(original_resume, optimized_resume)
@@ -666,6 +684,87 @@ def _get_coach_context():
     sources = kb.list_sources()
     chat_history = _get_coach_chat()
     return kb, sources, chat_history
+
+
+@app.route("/learning-roadmap", methods=["GET"])
+def learning_roadmap():
+    has_resume = bool(session.get("resume_filename"))
+    has_jd = bool(_get_jd())
+    roadmap = load_json(_uploads(), "learning_roadmap", None)
+    if roadmap:
+        roadmap = ensure_checklist(roadmap)
+        save_json(_uploads(), "learning_roadmap", roadmap)
+    return render_template(
+        "learning_roadmap.html",
+        has_data=has_resume and has_jd,
+        has_resume=has_resume,
+        has_jd=has_jd,
+        roadmap=roadmap,
+    )
+
+
+@app.route("/learning-roadmap/generate", methods=["POST"])
+def learning_roadmap_generate():
+    resume_text = _get_resume_text()
+    jd_text = _get_jd()
+    if not resume_text or not jd_text:
+        return jsonify({
+            "error": "Upload a resume and job description via Resume Optimizer first.",
+        }), 400
+
+    data = request.get_json(silent=True) or {}
+    try:
+        hours = int(data.get("hours_per_week") or 10)
+    except (TypeError, ValueError):
+        hours = 10
+
+    prefs = _normalize_prefs(
+        data.get("time_period") or "4_weeks",
+        hours,
+        data.get("experience_level") or "intermediate",
+        data.get("goal") or "interview_ready",
+        data.get("focus_areas") or "",
+    )
+
+    try:
+        if DEMO_MODE:
+            roadmap = mock_learning_roadmap(resume_text, jd_text, prefs)
+        else:
+            roadmap = generate_learning_roadmap(client, resume_text, jd_text, prefs)
+    except Exception as exc:
+        return jsonify({"error": format_openai_error(exc)}), 500
+
+    # Fresh plan resets checklist progress
+    roadmap = ensure_checklist(roadmap, keep_progress={})
+    save_json(_uploads(), "learning_roadmap", roadmap)
+    return jsonify({"ok": True, "roadmap": roadmap})
+
+
+@app.route("/learning-roadmap/progress", methods=["POST"])
+def learning_roadmap_progress():
+    roadmap = load_json(_uploads(), "learning_roadmap", None)
+    if not roadmap:
+        return jsonify({"error": "Generate a learning roadmap first."}), 400
+
+    data = request.get_json(silent=True) or {}
+    task_id = (data.get("task_id") or "").strip()
+    if not task_id:
+        return jsonify({"error": "task_id is required."}), 400
+    done = bool(data.get("done"))
+
+    try:
+        roadmap = apply_progress_update(roadmap, task_id, done)
+    except KeyError:
+        return jsonify({"error": "Unknown checklist item."}), 400
+
+    save_json(_uploads(), "learning_roadmap", roadmap)
+    return jsonify({
+        "ok": True,
+        "task_id": task_id,
+        "done": done,
+        "progress": roadmap.get("progress") or {},
+        "progress_stats": roadmap.get("progress_stats") or {},
+    })
 
 
 @app.route("/career-coach")

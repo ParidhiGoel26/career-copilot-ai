@@ -1,6 +1,6 @@
 import json
 
-from utils.llm_config import get_model
+from utils.llm_config import chat_create_with_retry, get_model
 
 
 def simulate_recruiter_review(client, resume_text, job_description):
@@ -30,7 +30,8 @@ Resume:
 {resume_text}
 """
 
-    response = client.chat.completions.create(
+    response = chat_create_with_retry(
+        client,
         model=get_model(),
         messages=[{"role": "user", "content": prompt}],
         response_format={"type": "json_object"},

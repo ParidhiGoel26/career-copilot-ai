@@ -1,4 +1,4 @@
-from utils.llm_config import get_model
+from utils.llm_config import chat_create_with_retry, get_model
 
 
 def optimize_resume(client, original_resume, job_description):
@@ -29,8 +29,12 @@ Slightly optimize the user's uploaded resume to match the provided job descripti
 {original_resume}
 """
 
-    response = client.chat.completions.create(
+    response = chat_create_with_retry(
+        client,
         model=get_model(),
         messages=[{"role": "user", "content": prompt}],
     )
-    return response.choices[0].message.content.strip()
+    content = (response.choices[0].message.content or "").strip()
+    if not content:
+        raise RuntimeError("Groq returned an empty optimization. Please try again.")
+    return content

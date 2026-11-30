@@ -24,4 +24,5 @@ ENV FLASK_APP=app:app \
 
 EXPOSE 5000
 
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "2", "--timeout", "120", "app:app"]
+# Render/Railway inject PORT; default 5000 for local Docker.
+CMD ["sh", "-c", "gunicorn -b 0.0.0.0:${PORT:-5000} -w 2 --timeout 120 app:app"]
